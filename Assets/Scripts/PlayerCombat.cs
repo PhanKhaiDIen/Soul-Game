@@ -1,45 +1,60 @@
 ﻿using UnityEngine;
 
-public partial class PlayerCombat : MonoBehaviour
+public class PlayerCombat : MonoBehaviour
 {
-    public PlayerStats stats;      // Kéo Player vào đây
-    public GameObject sword;       // Kéo khối Cube "kiếm" vào đây
+    [Header("References")]
+    public PlayerStats stats;
+
+    [Header("Attack Settings")]
     public float attackStamina = 15f;
-    public float attackDuration = 0.3f;
+    public float attackCooldown = 0.5f;
+
+    private Animator anim;
     private bool isAttacking = false;
+    private float lastAttackTime = -Mathf.Infinity;
 
     void Start()
     {
-        sword.SetActive(false); // Lúc đầu giấu kiếm đi
+        anim = GetComponentInChildren<Animator>();
     }
 
     void Update()
     {
-        if (Input.GetMouseButtonDown(0) && !isAttacking)
+        if (Input.GetMouseButtonDown(0))
         {
-            Attack();
+            TryAttack();
         }
+    }
+
+    void TryAttack()
+    {
+        if (isAttacking)
+            return;
+
+        if (Time.time < lastAttackTime + attackCooldown)
+            return;
+
+        if (stats != null && !stats.UseStamina(attackStamina))
+            return;
+
+        Attack();
     }
 
     void Attack()
     {
-        // Kiểm tra đủ Stamina mới cho đánh
-        if (stats.currentStamina >= attackStamina)
+        isAttacking = true;
+        lastAttackTime = Time.time;
+
+        if (anim != null)
         {
-            stats.UseStamina(attackStamina);
-            StartCoroutine(PerformAttack());
+            anim.SetTrigger("Attack");
         }
+
+        Invoke(nameof(EndAttack), 0.8f);
     }
 
-    System.Collections.IEnumerator PerformAttack()
+    void EndAttack()
     {
-        isAttacking = true;
-        sword.SetActive(true); // Hiện kiếm ra
-
-        // Giả lập vung kiếm (xoay nhẹ hoặc đẩy ra trước)
-        yield return new WaitForSeconds(attackDuration);
-
-        sword.SetActive(false); // Ẩn kiếm sau khi chém xong
         isAttacking = false;
     }
 }

@@ -6,10 +6,14 @@ public class PlayerStats : MonoBehaviour
     [Header("Stamina Settings")]
     public float maxStamina = 100f;
     public float currentStamina;
-    public float staminaRegenRate = 20f;
-    public float staminaDrainRate = 30f; // Thêm dòng này để sửa lỗi số 1
 
-    [Header("UI Reference")]
+    public float staminaRegenRate = 10f;
+    public float staminaDrainRate = 30f;
+    public float staminaRegenDelay = 0.7f;
+
+    private float regenTimer;
+
+    [Header("Stamina UI")]
     public Image staminaFillImage;
 
     void Start()
@@ -19,9 +23,14 @@ public class PlayerStats : MonoBehaviour
 
     void Update()
     {
-        if (currentStamina < maxStamina)
+        if (regenTimer > 0f)
+        {
+            regenTimer -= Time.deltaTime;
+        }
+        else if (currentStamina < maxStamina)
         {
             currentStamina += staminaRegenRate * Time.deltaTime;
+            currentStamina = Mathf.Min(currentStamina, maxStamina);
         }
 
         if (staminaFillImage != null)
@@ -35,8 +44,10 @@ public class PlayerStats : MonoBehaviour
         if (currentStamina >= amount)
         {
             currentStamina -= amount;
+            regenTimer = staminaRegenDelay;
             return true;
         }
+
         return false;
     }
 }

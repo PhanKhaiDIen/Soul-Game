@@ -59,7 +59,6 @@ public class PlayerMovement : MonoBehaviour
         {
             anim.SetFloat("MoveX", inputX, 0.1f, Time.deltaTime);
             anim.SetFloat("MoveY", inputY, 0.1f, Time.deltaTime);
-            anim.SetBool("IsRunning", moveDirection.magnitude > 0.1f);
         }
 
         // 5. Gọi các hàm xử lý
@@ -79,7 +78,10 @@ public class PlayerMovement : MonoBehaviour
             if (stats != null && stats.currentStamina > 0)
             {
                 speed = runSpeed;
-                stats.UseStamina(10f * Time.deltaTime);
+
+                stats.UseStamina(
+                    stats.staminaDrainRate * Time.deltaTime
+                );
             }
         }
 
@@ -136,7 +138,6 @@ public class PlayerMovement : MonoBehaviour
             if (canJump)
             {
                 velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
-                if (anim != null) anim.SetTrigger("Jump");
             }
         }
     }
