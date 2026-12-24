@@ -17,6 +17,7 @@ GameObject:
   - component: {fileID: 3024405907655227671}
   - component: {fileID: 8333612819581448428}
   - component: {fileID: 5878886341971086750}
+  - component: {fileID: 1768747916482377765}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -134,6 +135,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerMovement
   walkSpeed: 6
   runSpeed: 12
+  turnSpeed: 720
   dodgeForce: 5
   dodgeDuration: 1.5
   dodgeCooldown: 0.2
@@ -219,6 +221,22 @@ Animator:
   m_AllowConstantClipSamplingOptimization: 1
   m_KeepAnimatorStateOnDisable: 0
   m_WriteDefaultValuesOnDisable: 0
+--- !u!114 &1768747916482377765
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8380341702920591849}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 361ffb87f2594844daeb037b0e3951f3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LockOn
+  lockKey: 325
+  range: 20
+  cameraPitch: 20
+  cameraSmoothTime: 0.15
 --- !u!1001 &22698058921085595
 PrefabInstance:
   m_ObjectHideFlags: 0

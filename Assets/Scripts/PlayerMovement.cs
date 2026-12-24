@@ -6,6 +6,7 @@ public class PlayerMovement : MonoBehaviour
     [Header("Movement")]
     public float walkSpeed = 6f;
     public float runSpeed = 12f;
+    public float turnSpeed = 720f;      // Tốc độ xoay người (độ/giây)
 
     [Header("Dodge Settings")]
     public float dodgeForce = 20f;      // Lực lướt
@@ -24,12 +25,16 @@ public class PlayerMovement : MonoBehaviour
     private Vector3 moveDirection;
     private bool isGrounded;
     private Animator anim;
+    private Transform cam;
+    private LockOn lockOn;
 
     void Start()
     {
+        cam = Camera.main.transform;
         controller = GetComponent<CharacterController>();
         stats = GetComponent<PlayerStats>();
         anim = GetComponentInChildren<Animator>();
+        lockOn = GetComponent<LockOn>();
 
         // Khóa chuột
         Cursor.lockState = CursorLockMode.Locked;
@@ -51,14 +56,29 @@ public class PlayerMovement : MonoBehaviour
         float inputX = Input.GetAxis("Horizontal");
         float inputY = Input.GetAxis("Vertical");
 
-        // Tính hướng di chuyển theo hướng mặt nhân vật
-        moveDirection = (transform.forward * inputY + transform.right * inputX).normalized;
+        // Tính hướng di chuyển theo hướng camera, hoặc theo hướng tới mục tiêu khi đang khóa
+        bool locked = lockOn != null && lockOn.Target != null;
+        Vector3 forward = locked ? lockOn.Target.transform.position - transform.position : cam.forward;
+        forward = Vector3.ProjectOnPlane(forward, Vector3.up).normalized;
+        moveDirection = (forward * inputY + Vector3.Cross(Vector3.up, forward) * inputX).normalized;
 
-        // 4. Cập nhật Animator cho Blend Tree (MoveX, MoveY)
+        // Đang khóa thì luôn nhìn vào mục tiêu, trừ lúc chạy nhanh. Không khóa thì nhìn theo hướng chạy
+        bool sprinting = Input.GetKey(KeyCode.LeftShift) && moveDirection != Vector3.zero;
+        bool strafing = locked && !sprinting;
+        Vector3 faceDirection = strafing ? forward : moveDirection;
+        if (faceDirection != Vector3.zero)
+        {
+            transform.rotation = Quaternion.RotateTowards(
+                transform.rotation, Quaternion.LookRotation(faceDirection), turnSpeed * Time.deltaTime);
+        }
+
+        // 4. Cập nhật Animator: chỉ khi khóa mục tiêu mới cần chạy ngang và lùi
         if (anim != null)
         {
-            anim.SetFloat("MoveX", inputX, 0.1f, Time.deltaTime);
-            anim.SetFloat("MoveY", inputY, 0.1f, Time.deltaTime);
+            Vector2 blend = Vector2.ClampMagnitude(new Vector2(inputX, inputY), 1f);
+            if (!strafing) blend = new Vector2(0f, blend.magnitude);
+            anim.SetFloat("MoveX", blend.x, 0.1f, Time.deltaTime);
+            anim.SetFloat("MoveY", blend.y, 0.1f, Time.deltaTime);
         }
 
         // 5. Gọi các hàm xử lý
@@ -110,6 +130,7 @@ public class PlayerMovement : MonoBehaviour
         // Chốt hướng né
         Vector3 finalDodgeDir = moveDirection;
         if (finalDodgeDir == Vector3.zero) finalDodgeDir = -transform.forward;
+        else transform.rotation = Quaternion.LookRotation(finalDodgeDir);
 
         float startTime = Time.time;
 
