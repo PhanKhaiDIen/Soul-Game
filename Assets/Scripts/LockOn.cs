@@ -167,13 +167,28 @@ public class LockOn : MonoBehaviour
     // shortcut: chấm đỏ vẽ bằng IMGUI, chuyển sang Canvas khi có hình UI riêng
     void OnGUI()
     {
-        if (Target == null) return;
+        if (Event.current.type != EventType.Repaint) return;
 
-        Vector3 point = cam.WorldToScreenPoint(Target.Point);
+        // Địch choáng: đốm đỏ lớn đập nhịp trên trán, bấm chém lúc này là đòn kết liễu
+        foreach (LockOnTarget foe in LockOnTarget.All)
+        {
+            if (!foe.TryGetComponent(out Monster monster) || !monster.IsBroken) continue;
+            float beat = 1f + 0.18f * Mathf.Sin(Time.unscaledTime * 16f);
+            Dot(monster.Brow, 0.085f * beat, new Color(1f, 0f, 0f, 0.22f));
+            Dot(monster.Brow, 0.05f * beat, new Color(1f, 0.04f, 0.02f, 0.85f));
+            Dot(monster.Brow, 0.018f, new Color(1f, 0.85f, 0.75f));
+            return;
+        }
+        if (Target != null) Dot(Target.Point, 0.015f, Color.red);
+    }
+
+    void Dot(Vector3 at, float share, Color color)
+    {
+        Vector3 point = cam.WorldToScreenPoint(at);
         if (point.z < 0f) return;
 
-        float size = Screen.height * 0.015f;
+        float size = Screen.height * share;
         Rect rect = new Rect(point.x - size / 2f, Screen.height - point.y - size / 2f, size, size);
-        GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, Color.red, 0f, size / 2f);
+        GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, color, 0f, size / 2f);
     }
 }

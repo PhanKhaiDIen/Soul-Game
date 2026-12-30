@@ -12,8 +12,9 @@ public class PlayerFx : MonoBehaviour
     public AudioClip heavyHit, flick;   // Nhát kết liễu chuỗi đòn, vẩy máu khỏi lưỡi kiếm
     public AudioClip[] blocks, parries;
     public AudioClip[] footsteps;
-    public AudioClip[] casts, releases; // Ba chiêu: tiếng vận lửa lúc vào thế, tiếng lúc kiếm chạm
+    public AudioClip[] casts, releases; // Ba chiêu và đòn kết liễu: tiếng vận lửa lúc vào thế, tiếng lúc kiếm chạm
     public AudioClip blaze;             // Lửa nổ trên người địch
+    public AudioClip stab, rip;         // Đòn kết liễu: kiếm đâm ngập, kiếm giật ra
     public AudioClip dodge, jump, land, lockOn, lockOff;
 
     [Header("Effects")]
@@ -22,7 +23,7 @@ public class PlayerFx : MonoBehaviour
     public ParticleSystem dust;
     public ParticleSystem hit, parry, block, slam, thrust;     // Prefab trong Assets/VFX/Player, tự hủy khi tắt
     public ParticleSystem quake, sun, burst;    // Chấn địa, vầng mặt trời sau lưng, cụm lửa nổ
-    public ParticleSystem bladeFire;            // Lửa cháy dọc lưỡi kiếm lúc vận chiêu, gắn sẵn trên kiếm
+    public ParticleSystem bladeFire;            // Lửa cháy dọc lưỡi kiếm, gắn sẵn trên kiếm: lúc thường liu riu, vung thì bùng, vận chiêu thì phừng phừng
     public Light bladeLight;
     public float bladeGlow = 15f;
     public CombatFocus focus;
@@ -34,6 +35,11 @@ public class PlayerFx : MonoBehaviour
     private PlayerCombat combat;
     private Animator anim;
     private int lastStep;
+    private Renderer blade;
+    private Color heat;                 // Độ nóng gốc của dung nham trên lưỡi kiếm
+    private MaterialPropertyBlock hot;
+    private (ParticleSystem, float, ParticleSystem.MinMaxCurve)[] flames;    // Mỗi lớp lửa: số hạt mỗi giây và cỡ hạt lúc cháy to nhất
+    static readonly int Emission = Shader.PropertyToID("_EmissionColor");
 
     void Start()
     {
@@ -44,11 +50,16 @@ public class PlayerFx : MonoBehaviour
         movement.Jumped += () => { Play(jump, 0.5f); Dust(4); };
         movement.Landed += () => { Play(land, 0.7f); Dust(10); };
 
+        hot = new MaterialPropertyBlock();
+        blade = trail.bladeTip.GetComponentInParent<Renderer>();
+        heat = blade.sharedMaterial.GetColor(Emission);
+        flames = System.Array.ConvertAll(bladeFire.GetComponentsInChildren<ParticleSystem>(), f => (f, f.emission.rateOverTime.constant, f.main.startSize));
+        bladeFire.Play();
+
         combat = GetComponent<PlayerCombat>();
         combat.Cast += step =>
         {
             Play(casts[step - PlayerCombat.Wave], 0.9f);
-            bladeFire.Play();
             if (step == PlayerCombat.Cleave) StartCoroutine(DrawSun());
         };
         float trailLifetime = trail.lifetime;
@@ -69,9 +80,11 @@ public class PlayerFx : MonoBehaviour
             bool skill = power >= SkillPower;
             Play(power > 2f ? heavyHit : hits[Random.Range(0, hits.Length)], 0.9f);
             if (skill) Play(blaze, 1f);
+            if (combat.Prey != null) Play(rip, 1f);
             if (skill) Spawn(burst, point, trail.Sweep, Mathf.Sqrt(power / SkillPower) * 1.3f);
             Spawn(hit, point, trail.Sweep, 1.6f * Mathf.Sqrt(Mathf.Min(power, SkillPower)));
             Impact(Mathf.Min(power, 3f));
+            if (combat.Prey != null) focus.Slow(0.12f, 0.35f, 0.25f);
             focus.Zoom(point, 0.18f * Mathf.Min(power, 1.5f), 0.05f);
         };
 
@@ -110,12 +123,22 @@ public class PlayerFx : MonoBehaviour
     // Mỗi vòng chạy có 2 lần chạm đất, ở khoảng 10% và 60% của clip
     void Update()
     {
-        if (!combat.IsCasting && bladeFire.isEmitting) bladeFire.Stop();
         // Lửa trên kiếm hắt sáng ra người và mặt đất, bập bùng như lửa thật
-        float lit = combat.IsCasting ? 1f : combat.IsAttacking && trail.Emitting ? 0.6f : 0f;
-        glow = Mathf.MoveTowards(glow, lit, (lit > glow ? 9f : 3.5f) * Time.deltaTime);
-        bladeLight.enabled = glow > 0f;
-        bladeLight.intensity = bladeGlow * glow * Mathf.Lerp(0.7f, 1.15f, Mathf.PerlinNoise1D(Time.time * 14f));
+        float lit = combat.IsCasting ? 1f : combat.IsAttacking && trail.Emitting ? 0.7f : 0.35f;
+        glow = Mathf.MoveTowards(glow, lit, (lit > glow ? 9f : 2f) * Time.deltaTime);
+        float flicker = Mathf.Lerp(0.7f, 1.15f, Mathf.PerlinNoise1D(Time.time * 14f));
+        bladeLight.enabled = true;
+        bladeLight.intensity = bladeGlow * glow * flicker;
+        hot.SetColor(Emission, heat * ((0.55f + glow) * flicker));
+        blade.SetPropertyBlock(hot, 0);
+        foreach (var (flame, rate, size) in flames)
+        {
+            var emission = flame.emission;
+            emission.rateOverTime = rate * Mathf.Lerp(0.6f, 1f, glow);     // Lúc liu riu ngọn lửa nhỏ nhưng vẫn phải dày, để bọc kín lưỡi
+            var main = flame.main;
+            float scale = Mathf.Lerp(0.35f, 1f, glow);
+            main.startSize = new ParticleSystem.MinMaxCurve(size.constantMin * scale, size.constantMax * scale);
+        }
 
         AnimatorStateInfo state = anim.GetCurrentAnimatorStateInfo(0);
         int step = Mathf.FloorToInt((state.normalizedTime - 0.1f) * 2f);
@@ -190,6 +213,11 @@ public class PlayerFx : MonoBehaviour
     // Nhát đâm xé không khí, nhát bổ cuối chuỗi nứt mặt đất, dù có trúng địch hay không
     void Reach(int step)
     {
+        if (step == PlayerCombat.Deathblow)
+        {
+            Stab(combat.Prey.Brow);
+            return;
+        }
         Vector3 tip = trail.bladeTip.position;
         if (step == PlayerCombat.Thrust) Spawn(thrust, tip - transform.forward * 0.9f, transform.forward, 1f);
         if (PlayerCombat.Lands(step)) Dust(8);
@@ -215,6 +243,18 @@ public class PlayerFx : MonoBehaviour
         impulse.GenerateImpulseWithForce(hitShake * (skill ? 5f : 3f));
         focus.Stop(skill ? 0.09f : 0.05f);
         focus.Zoom(ground.point + Vector3.up * 0.6f, 0.35f, 0.12f);
+    }
+
+    // Kiếm ngập vào trán: cả hai khựng lại rồi trôi thật chậm, máy lao sát vào
+    void Stab(Vector3 point)
+    {
+        Play(stab, 1f);
+        Spawn(thrust, point + transform.up * 0.4f - transform.forward, transform.forward, 1.6f);
+        Spawn(hit, point, Vector3.up - transform.forward, 2.6f);
+        Spawn(burst, point, Vector3.up - transform.forward, 0.9f);
+        impulse.GenerateImpulseWithForce(hitShake * 4f);
+        focus.Slow(0.14f, 0.3f, 0.5f);
+        focus.Zoom(point, 0.8f, 1f);
     }
 
     static void Spawn(ParticleSystem prefab, Vector3 point, Vector3 direction, float scale) =>

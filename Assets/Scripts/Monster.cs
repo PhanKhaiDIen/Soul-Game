@@ -7,7 +7,7 @@ public class Monster : MonoBehaviour
     enum State { Asleep, Intro, Fighting, Changing, Dead }
 
     [Header("Health")]
-    public float maxHealth = 600f;
+    public float maxHealth = 600f;      // Mỗi giai đoạn một thanh đầy chừng này
     public float currentHealth;
     public float roarDuration = 2.4f;
 
@@ -31,15 +31,16 @@ public class Monster : MonoBehaviour
     public float hoverHeight = 6f;      // Cú nhảy bổ cao tới 60% số này
     public float stormHeight = 9.5f;     // Treo cao bao nhiêu mét lúc gọi sét
     public float arenaRadius = 34f;     // Không bay ra ngoài sàn đấu, tính từ chỗ trùm đứng lúc đầu
-    [Range(0f, 1f)] public float ultimateHealth = 0.4f;     // Còn chừng này máu thì bắt đầu tung tuyệt kỹ
+    [Range(0f, 1f)] public float ultimateHealth = 0.8f;     // Thanh máu thứ hai còn chừng này thì bắt đầu tung tuyệt kỹ
     public float ultimateCooldown = 55f;
 
     [Header("Posture")]
     public float maxPosture = 100f;
-    public float parryPosture = 35f;        // Thanh thế tăng mỗi lần bị parry, đầy thì choáng
+    public float parryPosture = 17f;        // Thanh thế tăng mỗi lần bị parry, đầy thì choáng: sáu lần
     public float postureRegenDelay = 3f;
-    public float postureRegenRate = 20f;
+    public float postureRegenRate = 10f;
     public float staggerDuration = 2f;
+    public float deathblowRange = 7f;       // Người chơi đứng trước mặt trong khoảng này thì ra được đòn kết liễu
 
     public int Phase { get; private set; } = 1;
     public bool IsInvulnerable => state == State.Intro || state == State.Changing;
@@ -55,6 +56,15 @@ public class Monster : MonoBehaviour
     public bool IsGrounded => !IsLeaping && controller.isGrounded;
     // Đang tỉnh táo dõi theo người chơi, để đầu ngoái theo
     public bool IsWatching => state == State.Fighting && flinchEnd == 0f && (combo == null || plan[step].move != Move.Spin);
+    // Đang choáng và chưa ăn đòn kết liễu. Mỗi lần choáng chỉ một đòn
+    public bool IsBroken => state == State.Fighting && Time.time < brokenUntil;
+    public bool IsOpenTo(Vector3 attacker)
+    {
+        Vector3 way = Vector3.ProjectOnPlane(attacker - transform.position, Vector3.up);
+        return IsBroken && way.magnitude <= deathblowRange && Vector3.Angle(transform.forward, way) < 100f;
+    }
+    // Giữa trán lúc đang gục, chỗ mũi kiếm đâm vào
+    public Vector3 Brow => transform.position + transform.rotation * new Vector3(-0.2f, 3.6f, 2.1f);
     public string ComboName => combo == null ? "" : combo.name;
     public Vector3 PlayerPoint => defense.HitPoint;     // Vị trí dùng để xét đòn có chạm người chơi không
     public float Posture { get; private set; }
@@ -72,7 +82,7 @@ public class Monster : MonoBehaviour
     private CosmicUltimate cosmic;
     private DragonRebirth rebirth;
     private float ultimateReady;
-    private float verticalSpeed, started, readyAt, flinchAt, flinchEnd, parriedAt;
+    private float verticalSpeed, started, readyAt, flinchAt, flinchEnd, brokenUntil, parriedAt;
     private Combo combo, last;
     private Step[] plan;                // Các bước sẽ đánh: steps cộng nhánh kết đã chọn
     private int step, landed, used, branch = -1;
@@ -130,7 +140,7 @@ public class Monster : MonoBehaviour
     // Người chơi vừa vào thế của một chiêu lửa. Không phải lần nào cũng kịp phản ứng, để chiêu vẫn đáng dùng
     void Notice(int skill)
     {
-        if (Random.value > 0.6f) return;
+        if (skill == PlayerCombat.Deathblow || Random.value > 0.6f) return;
         noticed = Phase == 1 ? Cue.Swung : skill == PlayerCombat.Wave ? Cue.Restless : Cue.Crowded;
         noticedAt = Time.time;
     }
@@ -965,22 +975,42 @@ public class Monster : MonoBehaviour
 
         Posture = 0f;
         CancelAttack();
-        flinchEnd = flinchAt = Time.time + staggerDuration;     // Bị chém lúc choáng cũng không tỉnh sớm
+        brokenUntil = Time.time + staggerDuration;
+        Reel(staggerDuration);
+    }
+
+    void Reel(float seconds)
+    {
+        flinchEnd = flinchAt = Time.time + seconds;     // Bị chém lúc choáng cũng không tỉnh sớm
         Play("Stagger");
         Staggered?.Invoke();
-        if (anim != null) anim.speed = 2f / staggerDuration;    // State Stagger dài 2 giây, kéo cho vừa lúc choáng
+        if (anim != null) anim.speed = 2f / seconds;    // State Stagger dài 2 giây, kéo cho vừa lúc choáng
+    }
+
+    // Đòn kết liễu bắt đầu: ghìm trùm ở thế gục cho tới khi kiếm rút ra. Trả về chỗ người chơi phải bay tới
+    public Vector3 Pin(float seconds, float reach)
+    {
+        brokenUntil = 0f;
+        flinchEnd = flinchAt = Time.time + seconds;
+        Play("Stagger", 0.4f / Rate, 0.25f, 0.7f);
+        Vector3 spot = Brow + transform.forward * (reach - 2.1f);
+        return new Vector3(spot.x, transform.position.y, spot.z);
+    }
+
+    // Kiếm rút ra: mất máu, chưa chết và chưa sang giai đoạn hai thì ngửa ra choáng thêm một nhịp
+    public void Rip(float damage)
+    {
+        TakeDamage(damage);
+        if (state == State.Fighting) Reel(1.6f);
     }
 
     // Cho cửa sổ xem thử: đưa boss vào đúng điều kiện rồi để AI tự tung tuyệt kỹ
     public Animator Body => anim;
     public void Unleash()
     {
+        CancelAttack();     // Đang thủ thì đòn dưới đây bị giảm, không cạn nổi thanh máu
         if (Phase == 1) TakeDamage(maxHealth);
-        else
-        {
-            CancelAttack();
-            ultimateReady = 0f;
-        }
+        else ultimateReady = 0f;
         currentHealth = Mathf.Min(currentHealth, maxHealth * ultimateHealth);
         readyAt = openUntil = 0f;
     }
@@ -999,9 +1029,9 @@ public class Monster : MonoBehaviour
             blocked = !broken;
         }
         currentHealth = Mathf.Max(currentHealth - amount, 0f);
-        if (Phase == 1 && currentHealth <= maxHealth * 0.5f)
+        if (Phase == 1 && currentHealth <= 0f)
         {
-            currentHealth = maxHealth * 0.5f;
+            currentHealth = maxHealth;
             Roar(true);
         }
         else if (currentHealth <= 0f)

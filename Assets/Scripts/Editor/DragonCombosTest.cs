@@ -292,7 +292,7 @@ public class DragonCombosTest
         Assert.IsFalse(monster.IsGuarding, "đỡ xong phải phản đòn ngay");
         Assert.AreEqual(combo.name, monster.ComboName);
         Assert.AreEqual(24f, Cut(40f, Vector3.forward * 4f), 0.01f);
-        Assert.Greater(monster.Posture, 40f);
+        Assert.Greater(monster.Posture, monster.parryPosture);
         Assert.AreEqual(20f, Cut(20f, Vector3.back * 4f), 0.01f);
     }
 

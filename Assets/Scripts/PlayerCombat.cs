@@ -6,10 +6,10 @@ public class PlayerCombat : MonoBehaviour
 {
     // Chuỗi mười nhát như một bài múa kiếm liền mạch: lướt chém chéo, bật xoay vòng, phóng lên hất, nằm sấp xoay ngang trên không, xoay đáp chém,
     // quét sát đất, lộn ngược hất kiếm, bánh xe trên không rồi đáp một chân, bay xuyên thẳng người, lộn xoắn thật cao bổ sập.
-    // Sau đó là ba chiêu: kiếm khí, chấn địa, trảm thiên. Nhịp của từng đòn nằm trong bảng động tác
-    static readonly string[] Strikes = { "Attack1", "Attack2", "Attack3", "Attack4", "Attack5", "Attack6", "Attack7", "Attack8", "Attack9", "Attack10", "Skill1", "Skill2", "Skill3" };
+    // Sau đó là ba chiêu: kiếm khí, chấn địa, trảm thiên, rồi đòn kết liễu dành cho kẻ đang choáng. Nhịp của từng đòn nằm trong bảng động tác
+    static readonly string[] Strikes = { "Attack1", "Attack2", "Attack3", "Attack4", "Attack5", "Attack6", "Attack7", "Attack8", "Attack9", "Attack10", "Skill1", "Skill2", "Skill3", "Deathblow" };
     static readonly KeyCode[] SkillKeys = { KeyCode.Alpha1, KeyCode.Alpha2, KeyCode.Alpha3 };
-    public const int Thrust = 8, Finisher = 9, Wave = 10, Quake = 11, Cleave = 12;
+    public const int Thrust = 8, Finisher = 9, Wave = 10, Quake = 11, Cleave = 12, Deathblow = 13;
 
     // Những nhát vừa chém vừa đáp xuống từ trên không
     public static bool Lands(int step) => step == 1 || step == 4 || step == 6 || step == 7;
@@ -41,14 +41,30 @@ public class PlayerCombat : MonoBehaviour
     public bool IsCasting => step >= Wave;
     public bool CanCancel => IsAttacking && Elapsed >= strike.next;
     public float Power => IsAttacking ? strike.power : 0f;
+    public Monster Prey => step == Deathblow ? prey : null;             // Kẻ đang ăn đòn kết liễu
+    public bool IsExecuting => step == Deathblow && !CanCancel;         // Suốt đòn kết liễu không ai đụng tới được
 
     // Vận tốc bước theo đúng động tác, trong hệ của nhân vật, nhờ vậy chân không trượt trên sàn
-    public Vector3 Stride => IsAttacking && Time.deltaTime > 0f
-        ? (strike.Travel(Elapsed) - strike.Travel(Elapsed - Time.deltaTime)) / Time.deltaTime : Vector3.zero;
+    public Vector3 Stride
+    {
+        get
+        {
+            if (!IsAttacking || Time.deltaTime <= 0f) return Vector3.zero;
+            float before = Elapsed - Time.deltaTime;
+            Vector3 moved = strike.Travel(Mathf.Min(Elapsed, leaping ? strike.hit : Elapsed)) - strike.Travel(before);
+            // Đòn kết liễu: quãng bay tới kéo giãn cho vừa chỗ con quái đứng
+            if (leaping) moved = transform.InverseTransformDirection(leap) * (moved.z / strike.Travel(strike.hit).z);
+            return moved / Time.deltaTime;
+        }
+    }
+
+    private bool leaping => step == Deathblow && Elapsed - Time.deltaTime < strike.hit;
 
     private Animator anim;
     private PlayerMovement movement;
     private PlayerMoveSet.Move strike;
+    private Monster prey;
+    private Vector3 leap;
     private int step = -1;
     private int phase;                  // 0: lấy đà, 1: đang vung, 2: đã chém, 3: thu kiếm
     private float startTime;
@@ -86,20 +102,30 @@ public class PlayerCombat : MonoBehaviour
     {
         if (wanted >= Wave && movement.IsAirborne) return;      // Đợi chạm đất rồi mới tung chiêu
         pressedAt = -Mathf.Infinity;
-        if (stats != null && !(wanted >= Wave ? stats.UseKi(skillKi[wanted - Wave]) : stats.UseStamina(attackStamina))) return;
+        Monster broken = wanted < Wave && !movement.IsAirborne ? FindBroken() : null;
+        if (broken == null && stats != null && !(wanted >= Wave ? stats.UseKi(skillKi[wanted - Wave]) : stats.UseStamina(attackStamina))) return;
 
-        int next = wanted >= Wave ? wanted : (step + 1) % Wave;
-        if (IsCasting && wanted < Wave) next = 0;
+        int next = broken != null ? Deathblow : wanted >= Wave ? wanted : IsCasting ? 0 : (step + 1) % Wave;
         // Nối đúng nhịp thì hai động tác trùng tư thế, hoà nhanh để không mất đà của lưỡi kiếm
         float blend = IsAttacking && next == step + 1 && Elapsed < strike.next + 0.05f ? 0.03f : 0.08f;
         Cancel();
         step = next;
         strike = moves.Find(Strikes[step]);
         startTime = Time.time;
+        prey = broken;
+        if (prey != null) leap = prey.Pin(strike.to + 0.3f, strike.reach) - transform.position;
         if (IsCasting) Cast?.Invoke(step);
         if (anim == null) return;
         anim.CrossFadeInFixedTime(strike.name, blend);
         anim.CrossFadeInFixedTime("Empty", 0.07f, 1);          // Chém ngay giữa đòn phản thì tay phải theo nhát chém
+    }
+
+    // Kẻ đang choáng đứng trong tầm kết liễu
+    Monster FindBroken()
+    {
+        foreach (LockOnTarget target in LockOnTarget.All)
+            if (target.TryGetComponent(out Monster monster) && monster.IsOpenTo(transform.position)) return monster;
+        return null;
     }
 
     void Advance()
@@ -118,6 +144,12 @@ public class PlayerCombat : MonoBehaviour
         if (phase == 2 && Elapsed >= strike.to)
         {
             phase = 3;
+            // Lúc đâm chưa mất máu, giật kiếm ra mới mất
+            if (Prey != null)
+            {
+                Hit?.Invoke(prey.Brow, Power);
+                prey.Rip(attackDamage * Power);
+            }
             SwingEnded?.Invoke();
         }
         if (Elapsed >= strike.end)
@@ -142,6 +174,7 @@ public class PlayerCombat : MonoBehaviour
     {
         Vector3 chest = transform.position + Vector3.up * 1.1f;
         int enemy = LayerMask.GetMask("Enemy");
+        if (step == Deathblow) return;
         if (step == Wave) Instantiate(wave, chest + transform.forward * 0.8f, transform.rotation).Launch(this, Power);
         else if (step == Quake) Strike(Physics.OverlapSphere(chest, quakeRadius, enemy), chest, Power);
         else if (step == Cleave) Strike(Physics.OverlapCapsule(chest, chest + transform.forward * cleaveLength, 1.5f, enemy), chest, Power);

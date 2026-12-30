@@ -29,7 +29,7 @@ public class PlayerMovesTests
     public void EveryStrikeRunsInOrder()
     {
         var set = AssetDatabase.LoadAssetAtPath<PlayerMoveSet>("Assets/Player/Player.hmoves");
-        foreach (string name in new[] { "Attack1", "Attack2", "Attack3", "Attack4", "Attack5", "Attack6", "Attack7", "Attack8", "Attack9", "Attack10", "Skill1", "Skill3" })
+        foreach (string name in new[] { "Attack1", "Attack2", "Attack3", "Attack4", "Attack5", "Attack6", "Attack7", "Attack8", "Attack9", "Attack10", "Skill1", "Skill3", "Deathblow" })
         {
             PlayerMoveSet.Move m = set.Find(name);
             float[] times = { 0.03f, m.from, m.hit, m.to, m.next, m.end, m.length };
@@ -250,8 +250,9 @@ public class PlayerMovesTests
         Assert.IsTrue(combat.skillKi.All(cost => cost <= player.GetComponent<PlayerStats>().maxKi));
         Assert.IsTrue(combat.wave && fx.quake && fx.sun && fx.burst && fx.bladeFire && fx.bladeLight && fx.blaze);
         Assert.IsTrue(player.GetComponent<SwordTrail>().flame);
-        Assert.AreEqual(3, fx.casts.Count(c => c));
-        Assert.AreEqual(3, fx.releases.Count(c => c));
+        Assert.AreEqual(4, fx.casts.Count(c => c));     // Ba chiêu và đòn kết liễu
+        Assert.AreEqual(4, fx.releases.Count(c => c));
+        Assert.IsTrue(fx.stab && fx.rip);
         Assert.AreEqual(PlayerCombat.Wave, fx.swings.Count(c => c));
     }
 

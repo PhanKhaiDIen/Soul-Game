@@ -58,7 +58,7 @@ public class PlayerDefense : MonoBehaviour
 
     void Update()
     {
-        bool canGuard = !stats.IsDead && !movement.IsDodging && (guarding || !movement.IsStunned || movement.IsBraced);
+        bool canGuard = !stats.IsDead && !combat.IsExecuting && !movement.IsDodging && (guarding || !movement.IsStunned || movement.IsBraced);
         if (canGuard && Input.GetMouseButtonDown(1))
         {
             guardPressTime = Time.time;
@@ -83,7 +83,7 @@ public class PlayerDefense : MonoBehaviour
     // Địch gọi hàm này đúng lúc đòn chạm người chơi. Đòn có canGuard = false thì chỉ né được
     public HitResult ReceiveHit(Vector3 attacker, float damage, bool canGuard)
     {
-        if (Time.time < safeUntil) return HitResult.Dodged;
+        if (Time.time < safeUntil || combat.IsExecuting) return HitResult.Dodged;
         canGuard &= Vector3.Dot(transform.forward, attacker - transform.position) > 0f;
         HitResult result = Judge(DodgeTime, canGuard ? Time.time - guardPressTime : Mathf.Infinity, canGuard && guarding);
 

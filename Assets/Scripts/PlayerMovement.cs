@@ -79,8 +79,9 @@ public class PlayerMovement : MonoBehaviour
         float inputY = Input.GetAxisRaw("Vertical");
 
         // Tính hướng di chuyển theo hướng camera, hoặc theo hướng tới mục tiêu khi đang khóa
-        bool locked = lockOn != null && lockOn.Target != null;
-        Vector3 forward = locked ? lockOn.Target.transform.position - transform.position : cam.forward;
+        Transform foe = combat != null && combat.Prey != null ? combat.Prey.transform : lockOn != null && lockOn.Target != null ? lockOn.Target.transform : null;
+        bool locked = foe != null;
+        Vector3 forward = locked ? foe.position - transform.position : cam.forward;
         forward = Vector3.ProjectOnPlane(forward, Vector3.up).normalized;
         moveDirection = (forward * inputY + Vector3.Cross(Vector3.up, forward) * inputX).normalized;
 

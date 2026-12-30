@@ -22,7 +22,7 @@ public class BossBar : MonoBehaviour
         victoryTime = 0f;
         if (boss == null) return;
         boss.Awoke += Wake;
-        boss.PhaseChanged += Rename;
+        boss.PhaseChanged += Reborn;
         boss.Died += Win;
     }
 
@@ -30,7 +30,7 @@ public class BossBar : MonoBehaviour
     {
         if (boss == null) return;
         boss.Awoke -= Wake;
-        boss.PhaseChanged -= Rename;
+        boss.PhaseChanged -= Reborn;
         boss.Died -= Win;
     }
 
@@ -49,6 +49,12 @@ public class BossBar : MonoBehaviour
 
     void Rename() => nameLabel.text = boss.Phase == 1 ? phaseOneName : phaseTwoName;
 
+    void Reborn()
+    {
+        Rename();
+        fill.fillAmount = 0f;
+    }
+
     void Win()
     {
         Show(false);
@@ -61,7 +67,9 @@ public class BossBar : MonoBehaviour
     {
         if (visible && boss != null)
         {
-            fill.fillAmount = boss.currentHealth / boss.maxHealth;
+            // Thanh thứ hai dâng dần suốt lúc lột xác, đầy đúng lúc trùm hết bất tử
+            float health = boss.currentHealth / boss.maxHealth;
+            fill.fillAmount = Mathf.Min(health, fill.fillAmount + (boss.IsInvulnerable ? Time.deltaTime / DragonRebirth.End : 1f));
             posture.fillAmount = boss.Posture / boss.maxPosture;
             trail.fillAmount = Mathf.MoveTowards(trail.fillAmount, fill.fillAmount, Time.deltaTime * 0.25f);
         }

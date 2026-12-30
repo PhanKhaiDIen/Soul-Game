@@ -18039,7 +18039,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 506f41d7d5e410f41ab837d1809fa97d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Monster
-  maxHealth: 800
+  maxHealth: 400
   currentHealth: 600
   roarDuration: 2.4
   moveSpeed: 5
@@ -18059,13 +18059,14 @@ MonoBehaviour:
   hoverHeight: 6
   stormHeight: 9.5
   arenaRadius: 34
-  ultimateHealth: 0.4
+  ultimateHealth: 0.8
   ultimateCooldown: 55
   maxPosture: 100
-  parryPosture: 35
+  parryPosture: 17
   postureRegenDelay: 3
-  postureRegenRate: 20
+  postureRegenRate: 10
   staggerDuration: 2
+  deathblowRange: 7
 --- !u!114 &1648504382
 MonoBehaviour:
   m_ObjectHideFlags: 0
